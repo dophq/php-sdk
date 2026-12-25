@@ -366,6 +366,14 @@ final class DopbaseSDKTest extends TestCase
         self::assertSame(2, $this->server->count());
     }
 
+    public function testOnceThrowsWhenNewValuesFailTheSchemaEvenWithACopy(): void
+    {
+        $schema = static fn(array $values) => is_numeric($values['A']) ? $values : throw new \DomainException();
+        $this->sdk(refresh: 'once', schema: $schema)->load();
+        $this->server->publish(['A' => 'oops'], 'r2');
+        self::thrown(DopbaseValidationError::class, fn() => $this->sdk(refresh: 'once', schema: $schema)->load());
+    }
+
     public function testReportsTheOutageNotTheSchemaWhenTheCopyFailsIt(): void
     {
         $this->sdk()->load();
