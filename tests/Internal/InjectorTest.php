@@ -50,6 +50,9 @@ final class InjectorTest extends TestCase
 
     public function testSkipsAndReportsCodeLoadingNamesUnlessAllowed(): void
     {
+        // Composer sets GIT_CONFIG_COUNT for the scripts it runs, and existing variables are left alone.
+        self::setEnv('GIT_CONFIG_COUNT', null);
+        self::setEnv('PHP_INI_SCAN_DIR', null);
         $values = ['LD_PRELOAD' => 'x', 'PHP_INI_SCAN_DIR' => 'x', 'GIT_CONFIG_COUNT' => '1', 'T_A' => '1'];
         $result = (new Injector())->inject($values, new InjectOptions(allow: ['GIT_CONFIG_COUNT']));
         self::assertSame(['set' => 2, 'blocked' => ['LD_PRELOAD', 'PHP_INI_SCAN_DIR']], $result);
