@@ -33,13 +33,13 @@ final class Env
         return \is_string($taken) ? $taken : null;
     }
 
-    /** Removes a variable but keeps it for read(). Child processes no longer inherit it. */
-    public static function take(string $name): void
+    /** Removes a variable but keeps it for read(). With `$putenv`, child processes don't inherit it. */
+    public static function take(string $name, bool $putenv): void
     {
         $value = self::read($name);
         if ($value !== null) {
             self::$taken[$name] = new \SensitiveParameterValue($value);
-            self::remove($name, true);
+            self::remove($name, $putenv);
         }
     }
 

@@ -154,7 +154,8 @@ a warning unless you list them in `allow`.
 
 After loading, `DOPBASE_TOKEN` is removed from the environment, so child
 processes and libraries can't read it. Another SDK in the same process still
-finds it. A child process that uses the SDK itself needs `keepToken`.
+finds it. A child process that uses the SDK itself needs `keepToken`. With
+`putenv: false`, `getenv()` and child processes still see the token.
 
 ```php
 use Dopbase\InjectOptions;
@@ -421,7 +422,7 @@ Set `DOPBASE_SERVER` and `DOPBASE_TOKEN` on the function. The copy is kept in
 | Token missing, revoked or expired (401), or not a runner token (403) | Never falls back. The first `load()` of a process throws `DopbaseAuthError`. A process that already has values keeps them, reports the error and stops checking                                     |
 | `env` names another environment                                      | `DopbaseScopeError`                                                                                                                                                                                |
 | Server too old to have `/api/v1/runtime/secrets`                     | `DopbaseUnsupportedServerError`                                                                                                                                                                    |
-| New values fail the schema                                           | Keeps the old values, in memory or from the stored copy, reports the error and sets `snapshot()->stale`. With no older values that pass, `load()` throws. `refresh()` throws until the server has values that pass |
+| New values fail the schema                                           | Keeps the old values, in memory or from the stored copy, reports the error and sets `snapshot()->stale`. With no older values that pass, or in `'once'` mode, `load()` throws. `refresh()` throws until the server has values that pass |
 | No network and no stored copy                                        | `load()` throws, so the app fails instead of running without secrets                                                                                                                               |
 
 Failures that `load()` recovers from go to `onError` listeners, or to the logger
@@ -436,7 +437,9 @@ $env->snapshot();
 ```
 
 A revoked token is noticed at the next check, so a new process can read the
-stored copy for up to one `ttl` after you revoke it.
+stored copy for up to one `ttl` after you revoke it. With `waitUntil`, the
+request that hands over that check still uses the copy, and so do requests that
+start before the check has finished.
 
 Every error is a `Dopbase\Errors\DopbaseError`. Its code is in `errorCode`,
 since PHP keeps `getCode()` for integers. When the error came from a response,

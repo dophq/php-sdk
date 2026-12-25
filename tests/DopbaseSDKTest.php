@@ -10,6 +10,7 @@ use Dopbase\Errors\DopbaseConfigError;
 use Dopbase\Errors\DopbaseError;
 use Dopbase\Errors\DopbaseIssue;
 use Dopbase\Errors\DopbaseNetworkError;
+use Dopbase\Errors\DopbaseUnsupportedServerError;
 use Dopbase\Errors\DopbaseValidationError;
 use Dopbase\Http\HttpResponse;
 use Dopbase\InjectOptions;
@@ -365,6 +366,14 @@ final class DopbaseSDKTest extends TestCase
         self::assertSame(2, $this->server->count());
     }
 
+    public function testOnceThrowsWhenNewValuesFailTheSchemaEvenWithACopy(): void
+    {
+        $schema = static fn(array $values) => is_numeric($values['A']) ? $values : throw new \DomainException();
+        $this->sdk(refresh: 'once', schema: $schema)->load();
+        $this->server->publish(['A' => 'oops'], 'r2');
+        self::thrown(DopbaseValidationError::class, fn() => $this->sdk(refresh: 'once', schema: $schema)->load());
+    }
+
     public function testReportsTheOutageNotTheSchemaWhenTheCopyFailsIt(): void
     {
         $this->sdk()->load();
@@ -398,6 +407,38 @@ final class DopbaseSDKTest extends TestCase
         ClockSDK::$now += 600;
         $this->server->publish(['A' => 'new'], 'r2');
         self::assertSame('new', $this->sdk()->load(waitUntil: static fn() => null)->get('A'));
+    }
+
+    /** @param class-string<DopbaseError> $expected */
+    #[DataProvider('refusals')]
+    public function testWaitUntilServesNoCopyOnceACheckWasRefused(int $status, string $expected): void
+    {
+        $this->sdk()->load();
+        ClockSDK::$now += 61;
+        $this->server->refuse($status, 'REFUSED');
+        $this->sdk()->load(waitUntil: static fn(\Closure $check) => $check());
+        self::thrown($expected, fn() => $this->sdk()->load(waitUntil: static fn() => null));
+        ClockSDK::$now += 61;
+        self::thrown($expected, fn() => $this->sdk()->load(waitUntil: static fn() => null));
+    }
+
+    /** @return array<string, array{int, class-string<DopbaseError>}> */
+    public static function refusals(): array
+    {
+        return [
+            'a revoked token' => [401, DopbaseAuthError::class],
+            'a server without the route' => [404, DopbaseUnsupportedServerError::class],
+        ];
+    }
+
+    public function testWaitUntilSaysTheCopyIsStaleAfterAFailedCheck(): void
+    {
+        $this->sdk()->load();
+        ClockSDK::$now += 61;
+        $this->server->down();
+        $this->sdk()->load(waitUntil: static fn(\Closure $check) => $check());
+        ClockSDK::$now += 61;
+        self::assertTrue($this->sdk()->load(waitUntil: static fn() => null)->snapshot()?->stale);
     }
 
     public function testRefreshInANewProcessAsksTheServerAndUpdatesTheCopy(): void
@@ -568,6 +609,16 @@ final class DopbaseSDKTest extends TestCase
         self::setEnv('DOPBASE_TOKEN', self::TOKEN);
         $this->sdk()->load(inject: new InjectOptions(keepToken: true));
         self::assertSame(self::TOKEN, getenv('DOPBASE_TOKEN'));
+    }
+
+    public function testInjectLeavesTheTokenInTheProcessEnvironmentWithoutPutenv(): void
+    {
+        self::setEnv('DOPBASE_TOKEN', self::TOKEN);
+        $_ENV['DOPBASE_TOKEN'] = $_SERVER['DOPBASE_TOKEN'] = self::TOKEN;
+        $this->sdk()->load(inject: new InjectOptions(putenv: false));
+        self::assertSame(self::TOKEN, getenv('DOPBASE_TOKEN'));
+        self::assertArrayNotHasKey('DOPBASE_TOKEN', $_ENV);
+        self::assertArrayNotHasKey('DOPBASE_TOKEN', $_SERVER);
     }
 
     #[DataProvider('syncModes')]
