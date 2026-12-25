@@ -23,7 +23,7 @@ jobs:
           php-version: '8.4'
           coverage: none
       - run: composer validate --strict
-      - run: composer install --no-interaction --no-progress
+      - run: bash .github/composer-install.sh
       - run: composer lint
       - run: composer stan
 
@@ -51,7 +51,9 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: curl, openssl
           coverage: pcov
-      - run: composer install --no-interaction --no-progress
+      # In PowerShell on Windows, `bash` can be WSL's.
+      - shell: bash
+        run: bash .github/composer-install.sh
       # Windows and macOS skip the file-mode tests, so only Linux holds the line on coverage.
       - if: runner.os == 'Linux'
         run: composer coverage
