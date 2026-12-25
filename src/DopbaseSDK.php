@@ -328,7 +328,13 @@ class DopbaseSDK
         if ($stored !== null && $this->config->refresh === 'ttl') {
             // After a refusal it stays REFUSED, so no process uses the copy while this one asks.
             $this->writeAttempt($attempt === null ? Attempt::ASKING : $attempt->outcome);
-            if ($waitUntil !== null && $this->age($stored->fetchedAt) < $this->config->maxStale && $this->tryStored($stored)) {
+            if (
+                $waitUntil !== null
+                && $attempt?->outcome !== Attempt::REFUSED
+                && $this->age($stored->fetchedAt) < $this->config->maxStale
+                && $this->tryStored($stored)
+            ) {
+                $this->stale = $attempt?->outcome === Attempt::FAILED;
                 $waitUntil(fn() => $this->revalidateReporting(null));
 
                 return;
@@ -380,13 +386,11 @@ class DopbaseSDK
             return false;
         }
         $ttlMode = $this->config->refresh === 'ttl';
-        // In 'ttl', a stored copy means the app was already running, so a value that breaks the
-        // schema is a bad change to ride out, not a failed start.
-        $recoverable = $error->isAvailabilityError()
-            || ($ttlMode && $error->errorCode === 'SCHEMA_INVALID');
-        if (!$recoverable) {
+        $outcome = self::outcomeOf($error);
+        // In 'once', a value that breaks the schema is a failed start.
+        if ($outcome === Attempt::REFUSED || (!$ttlMode && !$error->isAvailabilityError())) {
             if ($ttlMode) {
-                $this->writeAttempt(Attempt::REFUSED);
+                $this->writeAttempt($outcome);
             }
 
             return false;
@@ -395,7 +399,7 @@ class DopbaseSDK
             return false;
         }
         if ($ttlMode) {
-            $this->writeAttempt(Attempt::FAILED);
+            $this->writeAttempt($outcome);
         }
         $this->failedAt = $this->now();
         $this->stale = true;
@@ -465,7 +469,7 @@ class DopbaseSDK
                 // A revoked token must not keep pulling. Keep the values, stop asking.
                 $this->stopped = $error;
             }
-            $this->recordFailure($error->isAccessError() ? Attempt::REFUSED : Attempt::FAILED);
+            $this->recordFailure(self::outcomeOf($error));
 
             throw $error;
         }
@@ -540,6 +544,19 @@ class DopbaseSDK
         $held = $this->held?->getValue();
 
         return $held ?? throw new DopbaseError('Secrets are not loaded yet. Call load() first.', 'NOT_LOADED');
+    }
+
+    /**
+     * FAILED lets other processes use the stored copy. In 'ttl', a copy means the app was already
+     * running, so a value that breaks the schema is a bad change to ride out, not a failed start.
+     *
+     * @return Attempt::FAILED|Attempt::REFUSED
+     */
+    private static function outcomeOf(DopbaseError $error): string
+    {
+        return $error->isAvailabilityError() || $error->errorCode === 'SCHEMA_INVALID'
+            ? Attempt::FAILED
+            : Attempt::REFUSED;
     }
 
     /** @param Attempt::* $outcome */

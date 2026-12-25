@@ -436,7 +436,9 @@ $env->snapshot();
 ```
 
 A revoked token is noticed at the next check, so a new process can read the
-stored copy for up to one `ttl` after you revoke it.
+stored copy for up to one `ttl` after you revoke it. With `waitUntil`, the
+request that hands over that check still uses the copy, and so do requests that
+start before the check has finished.
 
 Every error is a `Dopbase\Errors\DopbaseError`. Its code is in `errorCode`,
 since PHP keeps `getCode()` for integers. When the error came from a response,
