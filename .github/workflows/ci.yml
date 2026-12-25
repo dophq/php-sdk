@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # release.yml runs these jobs before it creates a release.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: composer validate --strict
+      - run: composer install --no-interaction --no-progress
+      - run: composer lint
+      - run: composer stan
+
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.2 is the oldest version composer.json allows.
+        php: ['8.2', '8.3', '8.4', '8.5', '8.6']
+        os: [ubuntu-latest]
+        include:
+          # FileStore skips its owner and mode checks on Windows.
+          - php: '8.5'
+            os: windows-latest
+          - php: '8.5'
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, openssl
+          coverage: pcov
+      - run: composer install --no-interaction --no-progress
+      # Windows and macOS skip the file-mode tests, so only Linux holds the line on coverage.
+      - if: runner.os == 'Linux'
+        run: composer coverage
+      - if: runner.os != 'Linux'
+        run: composer test
+
+  package:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.5'
+          extensions: curl, openssl
+          coverage: none
+      # Installs the package into a clean project and runs it against a stand-in server.
+      - run: composer smoke

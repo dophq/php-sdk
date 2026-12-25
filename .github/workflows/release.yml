@@ -1,0 +1,95 @@
+name: Release
+
+# Pushing a version tag publishes that version: Packagist reads the tags of this
+# repository, so the job checks the tag and opens a GitHub release with its
+# changelog entry. Tags are the bare version with no "v", as in the Node SDK,
+# and must match VERSION in src/DopbaseSDK.php:
+#
+#   git tag 0.2.0
+#   git push origin 0.2.0
+#
+# Packagist picks a tag up as soon as it is pushed, without waiting for this
+# workflow, so tag only a commit whose CI has passed. Before tagging, set
+# VERSION and add a "## 0.2.0" section to CHANGELOG.md.
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  github:
+    name: GitHub release
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check tag, version and changelog
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -nE "s/^ *(final )?public const VERSION = '([^']+)';/\2/p" src/DopbaseSDK.php)
+          if [ "$TAG" != "$version" ]; then
+            echo "::error::Tag $TAG does not match VERSION $version in src/DopbaseSDK.php."
+            exit 1
+          fi
+
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $TAG points at a commit that is not on main."
+            exit 1
+          fi
+
+          if ! grep -qE "^## ${version//./\\.}( |$)" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $version' section."
+            exit 1
+          fi
+
+          # Composer prereleases: 0.2.0-alpha1, 0.2.0-beta1, 0.2.0-RC1
+          case "$version" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::Release $TAG already exists."
+            exit 0
+          fi
+
+          # The changelog section for this version, without its heading.
+          awk -v v="$TAG" '
+            index($0, "## " v " ") == 1 || $0 == "## " v { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+
+          flags=()
+          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
+          gh release create "$TAG" --verify-tag --title "$TAG" \
+            --notes-file notes.md "${flags[@]}"
