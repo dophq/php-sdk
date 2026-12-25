@@ -1,0 +1,78 @@
+{
+    "name": "dopbase/sdk",
+    "description": "Load secrets and PHP environment variables at runtime from Dopbase, the self-hosted secrets manager. For Laravel, Symfony, WordPress and PHP-FPM.",
+    "type": "library",
+    "license": "Apache-2.0",
+    "keywords": [
+        "dopbase",
+        "sdk",
+        "secrets",
+        "secrets-manager",
+        "secrets-management",
+        "secret-rotation",
+        "self-hosted",
+        "open-source",
+        "environment-variables",
+        "env",
+        "getenv",
+        "dotenv",
+        "phpdotenv",
+        "phpdotenv-alternative",
+        "config",
+        "php-fpm",
+        "laravel",
+        "symfony",
+        "wordpress"
+    ],
+    "homepage": "https://dopbase.com",
+    "authors": [
+        {
+            "name": "Dopbase",
+            "email": "dev@dopbase.com"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/dophq/php-sdk/issues",
+        "source": "https://github.com/dophq/php-sdk",
+        "docs": "https://docs.dopbase.com/"
+    },
+    "require": {
+        "php": ">=8.2",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "ext-openssl": "*"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.64",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^11.5",
+        "psr/log": "^2.0 || ^3.0"
+    },
+    "suggest": {
+        "psr/log": "To pass your own PSR-3 logger"
+    },
+    "autoload": {
+        "psr-4": {
+            "Dopbase\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Dopbase\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "coverage": [
+            "phpunit --coverage-clover coverage.xml",
+            "@php scripts/coverage.php coverage.xml 90"
+        ],
+        "format": "php-cs-fixer fix",
+        "lint": "php-cs-fixer fix --dry-run --diff",
+        "smoke": "@php scripts/smoke.php",
+        "stan": "phpstan analyse",
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
