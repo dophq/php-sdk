@@ -42,7 +42,7 @@ final class EnvTest extends TestCase
     {
         putenv('DOPBASE_X=value');
         $_ENV['DOPBASE_X'] = $_SERVER['DOPBASE_X'] = 'value';
-        Env::take('DOPBASE_X');
+        Env::take('DOPBASE_X', true);
         self::assertFalse(getenv('DOPBASE_X'));
         self::assertArrayNotHasKey('DOPBASE_X', $_ENV);
         self::assertArrayNotHasKey('DOPBASE_X', $_SERVER);

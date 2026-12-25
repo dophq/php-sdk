@@ -657,7 +657,7 @@ class DopbaseSDK
     {
         $result = $this->injector->inject($this->held()->raw, $options);
         if (!$options->keepToken) {
-            Env::take('DOPBASE_TOKEN');
+            Env::take('DOPBASE_TOKEN', $options->putenv);
         }
         if ($options->sync) {
             $this->sync = $options;

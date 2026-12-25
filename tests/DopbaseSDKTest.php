@@ -603,6 +603,16 @@ final class DopbaseSDKTest extends TestCase
         self::assertSame(self::TOKEN, getenv('DOPBASE_TOKEN'));
     }
 
+    public function testInjectLeavesTheTokenInTheProcessEnvironmentWithoutPutenv(): void
+    {
+        self::setEnv('DOPBASE_TOKEN', self::TOKEN);
+        $_ENV['DOPBASE_TOKEN'] = $_SERVER['DOPBASE_TOKEN'] = self::TOKEN;
+        $this->sdk()->load(inject: new InjectOptions(putenv: false));
+        self::assertSame(self::TOKEN, getenv('DOPBASE_TOKEN'));
+        self::assertArrayNotHasKey('DOPBASE_TOKEN', $_ENV);
+        self::assertArrayNotHasKey('DOPBASE_TOKEN', $_SERVER);
+    }
+
     #[DataProvider('syncModes')]
     public function testWritesLaterChangesOnlyWithSync(bool $sync, string $expected): void
     {

@@ -154,7 +154,8 @@ a warning unless you list them in `allow`.
 
 After loading, `DOPBASE_TOKEN` is removed from the environment, so child
 processes and libraries can't read it. Another SDK in the same process still
-finds it. A child process that uses the SDK itself needs `keepToken`.
+finds it. A child process that uses the SDK itself needs `keepToken`. With
+`putenv: false`, `getenv()` and child processes still see the token.
 
 ```php
 use Dopbase\InjectOptions;
